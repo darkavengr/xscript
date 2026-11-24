@@ -24,6 +24,7 @@
 #include "module.h"
 #include "variablesandfunctions.h"
 #include "debugmacro.h"
+#include "errors.h"
 
 int last_error=0;
 
@@ -130,6 +131,8 @@ return;
  */
 void SetLastError(int errornumber) {
 varval errval;
+
+if(errornumber == 32) asm("int $3");
 
 last_error=errornumber;
 errval.i=errornumber;				/* update error number */

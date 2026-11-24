@@ -148,147 +148,163 @@ int IsSeperatorCharacter;
 char *lastcharptr;
 char *nextcharptr;
 
+for(count=0;count < MAX_SIZE;count++) {
+	memset(tokens[count],0,MAX_SIZE);
+}
+
 token=linebuf;
 
 while(((char) *token == ' ') || ((char) *token == '\t')) token++;	/* skip leading whitespace characters */
 
 /* tokenize line */
 
-	tc=0;
+tc=0;
 	
-	d=tokens[0];
-	memset(d,0,MAX_SIZE);				/* clear line */
+d=tokens[0];
+memset(d,0,MAX_SIZE);				/* clear line */
 	
-	while((char) *token != 0) {
-		IsSeperatorCharacter=FALSE;
+while((char) *token != 0) {
+	IsSeperatorCharacter=FALSE;
 
-		if(*token == '"' ) {		/* quoted text */ 
-	   		*d++=*token++;
+	if(*token == '"' ) {		/* quoted text */ 
+   		*d++=*token++;
 
-	   		while((char)  *token != 0) {
-	    			*d++=*token++;
+   		while((char)  *token != 0) {
+    			*d++=*token++;
+    			if(*(d-1) == '"') break;		/* quoted text */	
 
-	    			if(*(d-1) == '"') break;		/* quoted text */	
+  		}
 
-	  		}
+  		tc++;
+ 	}
+ 	else
+ 	{
+  		s=split;
 
-	  		tc++;
-	 	}
-	 	else
-	 	{
-	  		s=split;
+  		while(*s != 0) {
+    			if((char) *token == *s) {		/* seperator found */
+		    		if((strlen(tokens[tc]) != 0) && (*token != '.')) tc++;
+    
+		    		IsSeperatorCharacter=TRUE;
 
-	  		while(*s != 0) {
-	    			if((char) *token == *s) {		/* seperator found */
+//				printf("tc=%d\n",tc);
+		    		d=tokens[tc]; 			
 
-			    		if((strlen(tokens[tc]) != 0) && (*token != '.')) tc++;
-	    
-			    		IsSeperatorCharacter=TRUE;
-			    		d=tokens[tc]; 			
+				/* ignore spaces between tokens; this then allows the following be be equivalent:
+					2 + 2
+					2+2
+				*/
 
-			    		memset(d,0,MAX_SIZE);				/* clear line */
+		    		if((char) *token != ' ') {
+					/* handle seperators that are multi-character operators */
 
-					/* ignore spaces between tokens; this then allows the following be be equivalent:
-						2 + 2
-						2+2
-					*/
-
-			    		if((char) *token != ' ') {
-						/* handle seperators that are multi-character operators */
-
-						if((char) *token == '*') {		/* ** */
-							nextcharptr=token;
-							nextcharptr++;
+					if((char) *token == '*') {		/* ** */
+						nextcharptr=token;
+						nextcharptr++;
 		
-							if((char) *nextcharptr != '*') {
-						      		*d++=*token++;
-							}
-							else
-							{
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-
-							IsSeperatorCharacter=FALSE;
-							d=tokens[++tc];	
+						if((char) *nextcharptr != '*') {
+					      		*d++=*token++;
 						}
-						else if((char) *token == '>') {		/* >> or >= */
-							nextcharptr=token;
-							nextcharptr++;
+						else
+						{
+					      		*d++=*token++;
+					      		*d++=*token++;
+						}
+
+						IsSeperatorCharacter=FALSE;
+						d=tokens[++tc];	
+					}
+					else if((char) *token == '>') {		/* >> or >= */
+						nextcharptr=token;
+						nextcharptr++;
 										
-							if((char) *nextcharptr == '=') {
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-							else if((char) *nextcharptr == '>') {
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-							else
-							{
-						      		*d++=*token++;
-							}
-
-							IsSeperatorCharacter=FALSE;
-							d=tokens[++tc];
+						if((char) *nextcharptr == '=') {
+					      		*d++=*token++;
+					      		*d++=*token++;
 						}
-						else if((char) *token == '<') {		/* << or <= */					
-							nextcharptr=token;
-							nextcharptr++;
+						else if((char) *nextcharptr == '>') {
+					      		*d++=*token++;
+					      		*d++=*token++;
+						}
+						else
+						{
+					      		*d++=*token++;
+						}
+
+						IsSeperatorCharacter=FALSE;
+						d=tokens[++tc];
+					}
+					else if((char) *token == '<') {		/* << or <= */					
+						nextcharptr=token;
+						nextcharptr++;
 	
-							if((char) *nextcharptr == '=') {
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-							else if((char) *nextcharptr == '<') {
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-							else
-							{
-						      		*d++=*token++;
-							}
-
-							IsSeperatorCharacter=FALSE;
-							d=tokens[++tc];	
+						if((char) *nextcharptr == '=') {
+					      		*d++=*token++;
+					      		*d++=*token++;
 						}
-						else if((char) *token == '!') {	
-							nextcharptr=token;
-							nextcharptr++;
+						else if((char) *nextcharptr == '<') {
+					      		*d++=*token++;
+					      		*d++=*token++;
+						}
+						else
+						{
+					      		*d++=*token++;
+						}
+
+						IsSeperatorCharacter=FALSE;
+
+						d=tokens[++tc];	
+					}
+					else if((char) *token == '!') {	
+						nextcharptr=token;
+						nextcharptr++;
 										
-							if((char) *nextcharptr != '=') {
-								tc++;
-						      		*d++=*token++;
-							}
-							else
-							{
-						      		*d++=*token++;
-						      		*d++=*token++;
-							}
-
-							IsSeperatorCharacter=FALSE;
-							d=tokens[++tc];	
+						if((char) *nextcharptr != '=') {
+							tc++;
+					      		*d++=*token++;
 						}
-						else if((char) *token == '.') {		/* can be either decimal point or member */
-							nextcharptr=token;
-							nextcharptr++;
+						else
+						{
+					      		*d++=*token++;
+					      		*d++=*token++;
+						}
 
-							if((char) *nextcharptr == 0) return(tc);
+						IsSeperatorCharacter=FALSE;
+						d=tokens[++tc];	
+					}
+					else if((char) *token == '.') {		/* can be either decimal point or member */
+	//					printf("d=%s\n",d);
+	//					asm("int $3");
 
-							lastcharptr=token;
-							lastcharptr--;
+						nextcharptr=token;
+						nextcharptr++;
 
-							if( (((char)  *lastcharptr >= '0') && ((char)  *lastcharptr <= '9')) && 
-							    (((char) *nextcharptr >= '0') && ((char) *nextcharptr <= '9'))) {
-								*d++=*lastcharptr;
-								*d++=*token++;
-								*d++=*token++;
-							}
-							else
-							{
-								tc++;
-								token++;
-							}
+						if((char) *nextcharptr == 0) return(tc);
+
+						lastcharptr=token;
+						lastcharptr--;
+
+						/* is number with decimal point */
+						if( (((char)  *lastcharptr >= '0') && ((char)  *lastcharptr <= '9')) && 
+						    (((char) *nextcharptr >= '0') && ((char) *nextcharptr <= '9'))) {
+							*d++=*lastcharptr;
+							*d++=*token++;
+							*d++=*token++;
+						}
+						else
+						{
+						//	printf("evil=%c\n",*token);
+				     		     	d=tokens[++tc];
+				 			*d++=*token++;
+
+						//	printf("d=%s\n",d);
+						//	asm("int $3");
+
+				     		     	d=tokens[++tc];
+						}
+
+							tc++;
+							//IsSeperatorCharacter=FALSE;
 						}
 						else if((char) *token == '-') {		/* can be either part of the
 											token as a negative sign or a subtract operator token */
@@ -333,6 +349,7 @@ while(((char) *token == ' ') || ((char) *token == '\t')) token++;	/* skip leadin
 
 	 if(IsSeperatorCharacter == FALSE) *d++=*token++; /* non-token character */
 	}
+
 }
 
 if(strlen(tokens[tc]) > 0) tc++;		/* if there is data in the last token, increment the counter so it is accounted for */
@@ -343,8 +360,8 @@ return(tc);
 /*
  *  Convert char * to int using base
  * 
- *  In: char *hex		char representation of number
- *	      int base			Base
+ *  In: hex		char representation of number
+ *	base		base
  * 
  *  Returns -1 on failure or 0 on success
  * 

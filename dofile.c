@@ -153,8 +153,6 @@ if(filename != NULL) {
 	SetIsFileLoadedFlag();
 }
 
-printf("ExecuteFile() args=%s\n",args);
-
 InitializeMainFunction(filename,args);	/* initialize main function */
 
 SetIsRunningFlag();
@@ -251,6 +249,12 @@ memset(tokens,0,MAX_SIZE*MAX_SIZE);
 
 tc=TokenizeLine(lbuf,tokens,TokenCharacters);			/* tokenize line */
 
+//printf("****************\n");
+
+//for(count=0;count < tc;count++) {
+//	printf("line token[%d]=%s\n",count,tokens[count]);
+//}
+
 /* remove comments */
 
 for(count=0;count < tc;count++) {
@@ -301,6 +305,9 @@ for(count=1;count < tc;count++) {
 			return(-1);
 		}
 
+		if(split.x == 0) split.x=1;		/* can't be zero */
+		if(split.y == 0) split.y=1;		/* can't be zero */
+
 		returnvalue=SubstituteVariables(count+1,tc,tokens,outtokens);
  		if(returnvalue == -1) return(-1);
 
@@ -333,6 +340,7 @@ for(count=1;count < tc;count++) {
 
 
 			/* set variable */
+
 		  	if(UpdateVariable(split.name,split.fieldname,&val,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
 
 			if(val.s != NULL) free(val.s);
@@ -1673,6 +1681,7 @@ for(assigncount=1;assigncount < tc;assigncount++) {
 	}
 }
 
+
 if(CreateVariable(split.name,tokens[count+2],xsize,ysize) == -1) return(-1);
 
 if(HaveValue == TRUE) {		/* set value */
@@ -1729,8 +1738,8 @@ return(0);
  *
  */
 
-varval val;
 int define_statement(int tc,char *tokens[MAX_SIZE][MAX_SIZE]) {
+varval val;
 char *substtokens[MAX_SIZE][MAX_SIZE];
 
 if(IsGlobalConstant(tokens[1])) {		/* already defined */
@@ -1742,8 +1751,6 @@ if(IsString(tokens[2])) {
 	val.type=VAR_STRING;
 
 	ConatecateStrings(2,tc,tokens,&val);
-
-	printf("define_statement() val.s=%s\n",val.s);
 }
 else
 {
@@ -1827,14 +1834,6 @@ if(tc < 1) {
 
 strncpy(addudt.name,tokens[1],MAX_SIZE);
 
-addudt.field=calloc(1,sizeof(UserDefinedTypeField));	/* add first field */
-if(addudt.field == NULL) {
-	SetLastError(NO_MEM); 
-	return(-1);
-}
-
-fieldptr=addudt.field;
-
 /* add user-defined type fields */
 	
 do {
@@ -1853,8 +1852,8 @@ do {
 		SetLastError(0);
 		return(0);
 	}
-	if(strcmpi(typetokens[1],"AS") != 0) {
 
+	if(strcmpi(typetokens[1],"AS") != 0) {
 		SetLastError(SYNTAX_ERROR); /* missing as */
 		return(-1);
 	}
@@ -1863,12 +1862,36 @@ do {
 	
 	if(ParseVariableName(typetokens,0,typetc,&split) == -1) return(-1);		/* split variable name */
 
+	/* add link to next field */
+	if(fieldptr == NULL) {
+		fieldptr=calloc(1,sizeof(UserDefinedTypeField));
+		if(fieldptr == NULL) {
+			SetLastError(NO_MEM);
+			return(-1);
+		}
+
+		addudt.field=fieldptr;
+	}
+	else
+	{
+		fieldptr->next=calloc(1,sizeof(UserDefinedTypeField));
+		if(fieldptr->next == NULL) {
+			SetLastError(NO_MEM);
+			return(-1);
+		}
+
+		fieldptr=fieldptr->next;
+	}
+
 	strncpy(fieldptr->fieldname,split.name,MAX_SIZE);		/* copy name */
 	
+	if(split.x == 0) split.x=1;		/* can't have zero size */
+	if(split.y == 0) split.y=1;		/* can't have zero size */
+
 	fieldptr->xsize=split.x;				/* get x size of field variable */
 	fieldptr->ysize=split.y;				/* get y size of field variable */
 
-	fieldptr->type=GetVariableType(typetokens[2]);
+	fieldptr->type=IsBuiltInVariableType(typetokens[2]);
 
 /* get type of field variable */
 
@@ -1878,15 +1901,14 @@ do {
 	}
 
 	if((char) *CurrentBufferPosition == 0) break;		/* at end */
-	
-/* add link to next field */
-	fieldptr->next=calloc(1,sizeof(UserDefinedTypeField));
-	if(fieldptr->next == NULL) {
+
+/* allocate field value */
+
+	fieldptr->fieldval=calloc(1,sizeof(varval)*fieldptr->xsize*fieldptr->ysize);
+	if(fieldptr->fieldval == NULL) {
 		SetLastError(NO_MEM);
 		return(-1);
 	}
-
-	fieldptr=fieldptr->next;
 
 } while((char) *CurrentBufferPosition != 0);
 

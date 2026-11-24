@@ -107,10 +107,24 @@ endif
 return(result);
 endfunction
 
-function getenv(name as string,outbuf as string) as integer
+function getenv(name as string) as string
+declare result as string
+
+libcall xlib_getenv(name) in "xscript-stdlib-1.0.0" to result
+
+if result == 0 then		# NULL returned, error ocurred
+	result=result-result-result	# convert to positive
+
+	throw result		# throw error
+endif
+
+return(result);
+endfunction
+
+function setenv(name as string,value as string) as integer
 declare result as integer
 
-libcall xlib_getenv(name,outbuf) in "xscript-stdlib-1.0.0" to result
+libcall xlib_setenv(name,outbuf) in "xscript-stdlib-1.0.0" to result
 
 if result < 0 then		# error ocurred
 	result=result-result-result	# convert to positive

@@ -148,8 +148,6 @@ else
 {
 	ClearInteractiveModeFlag();
 
-	printf("main() args=%s\n",args);
-
 	if(ExecuteFile(fullpath,args) == -1) {	/* execute file */
 		PrintError(GetLastError());
 

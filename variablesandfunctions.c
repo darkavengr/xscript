@@ -24,7 +24,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
-#include <dlfcn.h>
+#include <errno.h>
 
 #include "size.h"
 #include "module.h"
@@ -102,8 +102,6 @@ newfunc.next=NULL;
 
 PushFunctionCallInformation(&newfunc);
 
-printf("InitializeMainFunction() args=%s\n",args);
-
 DeclareBuiltInVariables(progname,args);			/* declare built-in variables */
 }
 
@@ -145,8 +143,6 @@ if(progname != NULL) {
 /* Command-line arguments, if any */
 
 CreateVariable("COMMAND","STRING",1,1);
-
-printf("args=%s\n",args);
 
 memset(cmdargs.s,0,MAX_SIZE);
 
@@ -254,35 +250,36 @@ else
 	}
 
 	fieldptr=currentfunction->vars_end->udt->field;	
-	udtfieldptr=udt->field;
+	udtfieldptr=usertype->field;
 	
 	/* copy udt from type definition to variable */
 
-	for(count=0;count<((xsize + 1)*(ysize + 1));count++) {
-		while(udtfieldptr != NULL) {
-			/* copy field entries */
+	while(udtfieldptr != NULL) {
+		/* copy field entries */
 		
-			memcpy(fieldptr,udtfieldptr,sizeof(UserDefinedTypeField));	/* copy udt */
+		memcpy(fieldptr,udtfieldptr,sizeof(UserDefinedTypeField));	/* copy udt */
 
-			strncpy(fieldptr->fieldname,udtfieldptr->fieldname,MAX_SIZE);
-			fieldptr->type=udtfieldptr->type;
-		
-			fieldptr->fieldval=calloc(1,sizeof(struct vartype));
-			if(fieldptr->fieldval == NULL) {
-				SetLastError(NO_MEM);
-				return(-1);
-			}
+		strncpy(fieldptr->fieldname,udtfieldptr->fieldname,MAX_SIZE);
+		fieldptr->type=udtfieldptr->type;
+	
+		fieldptr->fieldval=calloc(1,sizeof(struct vartype));
+		if(fieldptr->fieldval == NULL) {
+			SetLastError(NO_MEM);
+			return(-1);
+		}
 
-			fieldptr->next=calloc(1,sizeof(UserDefinedTypeField));		/* allocate field in user-defined type */
-			if(fieldptr->next == NULL) {
-				SetLastError(NO_MEM);
-				return(-1);
-			}
+		memcpy(fieldptr->fieldval,udtfieldptr->fieldval,sizeof(struct vartype)*fieldptr->xsize*fieldptr->ysize);
 
-			fieldptr=fieldptr->next;			
-			udtfieldptr=udtfieldptr->next;
-		}			
-	}
+		fieldptr->next=calloc(1,sizeof(UserDefinedTypeField));		/* allocate field in user-defined type */
+		if(fieldptr->next == NULL) {
+			SetLastError(NO_MEM);
+			return(-1);
+		}
+
+		fieldptr=fieldptr->next;			
+		udtfieldptr=udtfieldptr->next;
+	}			
+
 }
 
 currentfunction->vars_end->xsize=xsize;				/* set size */
@@ -557,27 +554,28 @@ else {					/* user-defined type */
 	 				realloc(udtfield->fieldval[x*y].s,strlen(val->s));	/* resize memory */
 	      			}
 		
-			        strncpy(udtfield->fieldval[x*y].s,val->s,strlen(udtfield->fieldval[y*y].s));		/* assign value */
+			        strncpy(udtfield->fieldval[fieldx*fieldy].s,val->s,strlen(udtfield->fieldval[fieldx*fieldy].s));	/* assign value */
 				return(0);
 			 }
 			 else if(udtfield->type == VAR_INTEGER) {
-			        udtfield->fieldval[x*y].i=val->i;
+			        udtfield->fieldval[fieldx*fieldy].i=val->i;
+
 				return(0);
 			 }
 			 else if(udtfield->type == VAR_SINGLE) {
-			        udtfield->fieldval[x*y].f=val->f;
+			        udtfield->fieldval[fieldx*fieldy].f=val->f;
 				return(0);
 			 }
 			else if(next->type_int == VAR_LONG) {	/* long */
-				udtfield->fieldval[x*y].l=val->l;
+				udtfield->fieldval[fieldx*fieldy].l=val->l;
 				return(0);
 			}
 			else if(next->type_int == VAR_BOOLEAN) {	/* boolean */
-				udtfield->fieldval[x*y].b=val->b;
+				udtfield->fieldval[fieldx*fieldy].b=val->b;
 				return(0);
 			}
 			else if(next->type_int == VAR_ANY) {	/* top type */
-				udtfield->fieldval[x*y].a=val->a;
+				udtfield->fieldval[fieldx*fieldy].a=val->a;
 				return(0);
 			}
 			 else {
@@ -1229,13 +1227,8 @@ while(count < end) {
 			SetLastError(INVALID_VARIABLE_TYPE);
 			return(-1);
 		}
-
-		strncpy(vartype,udtptr->name,MAX_SIZE);
 	}
- 	else
-	{
-		strncpy(vartype,tokens[count + 2],MAX_SIZE);
-	}
+ 
 
 /* add parameter */
 
@@ -1257,7 +1250,7 @@ while(count < end) {
 	else
 	{
 		funcs_end->parameters_end->type_int=VAR_UDT;
-		strncpy(funcs_end->parameters_end->udt_type,tokens[count],MAX_SIZE);	/* user-defined type */
+		strncpy(funcs_end->parameters_end->udt_type,tokens[count + 2],MAX_SIZE);	/* user-defined type */
 	}
 
 	strncpy(funcs_end->parameters_end->varname,tokens[vartoken],MAX_SIZE);
@@ -1309,13 +1302,15 @@ if(BuiltInVariableTypes[typecount] == NULL) {
 		SetLastError(TYPE_DOES_NOT_EXIST);
 		return(-1);
 	}
+
+	funcs_end->type_int=VAR_UDT;
 }
 else
 {
 	strncpy(funcs_end->returntype,BuiltInVariableTypes[typecount],MAX_SIZE);	
-}
 
-funcs_end->type_int=typecount;		/* copy function type */
+	funcs_end->type_int=typecount;		/* copy function type */
+}
 
 if((strcmp(tokens[0],"main") == 0) || GetInteractiveModeFlag()) {		/* special case for main() or interactive mode */
 	SetLastError(0);
@@ -1405,7 +1400,6 @@ char *buf[MAX_SIZE];
 varsplit split;
 int varstc;
 FUNCTIONCALLSTACK newfunc;
-UserDefinedType userdefinedtype;
 int returnvalue;
 char *evaltokens[MAX_SIZE][MAX_SIZE];
 int linenumber;
@@ -1414,6 +1408,7 @@ varval paramval;
 vars_t *parameters=NULL;
 vars_t *initialparameters=NULL;
 vars_t *var;
+vars_t *destvar;
 int endparam;
 
 retval.has_returned_value=FALSE;			/* clear has returned value flag */
@@ -1431,9 +1426,6 @@ if(next == NULL) {
 	SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
 	return(-1);
 }
-
-returnvalue=SubstituteVariables(start + 2,end,tokens,evaltokens);			/* substitute variables */
-if(returnvalue == -1) return(-1);
 
 /* save information about the called function. The caller function is already on the stack */
 
@@ -1465,69 +1457,97 @@ parameters=next->parameters;
 
 /* add variables from parameters */
 
-for(count=0;count < returnvalue - 1;count++) {
-	for(endparam=count + 1;endparam < returnvalue - 1;endparam++) {
-		if(strcmp(evaltokens[endparam],",") == 0) break;		/* at end of parameter */
-	}
-
-	if(parameters->type_int == VAR_STRING) {
-		paramval.s=malloc(strlen(evaltokens[count]));
-		if(paramval.s == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
-		}
-
-		StripQuotesFromString(evaltokens[count],paramval.s);
-	}	
-	else if(parameters->type_int == VAR_INTEGER) {
-		paramval.i=EvaluateExpression(evaltokens,count,endparam);
-	}
-	else if(parameters->type_int == VAR_SINGLE) {
-		paramval.f=EvaluateExpression(evaltokens,count,endparam);
-	}
-	else if(parameters->type_int == VAR_LONG) {
-		paramval.l=EvaluateExpression(evaltokens,count,endparam);
-	}
-	else if(parameters->type_int == VAR_BOOLEAN) {
-
-		if(EvaluateExpression(evaltokens,count,endparam) > 1) {		/* Invalid value */
-			SetLastError(TYPE_ERROR);
-			PopFunctionCallInformation();
-			return(-1);
-		}
-
-		paramval.b=EvaluateExpression(evaltokens,count,endparam);
-	}
-	else if(parameters->type_int == VAR_ANY) {
-		paramval.a=(int) EvaluateExpression(evaltokens,count,endparam);
-	}
-
-	count=endparam;
-
+for(count=2;count < end;count++) {
 	if(parameters->type_int == VAR_UDT) {			/* user defined type */
-		if(CreateVariable(parameters->varname,parameters->udt_type,split.x,split.y) == -1) {
+		if(CreateVariable(parameters->varname,parameters->udt_type,1,1) == -1) {
 			ReturnFromFunction();			/* set script's function return value */
 			return(-1);
 		}
+
+		/* copy UDT from template */
+
+		var=currentfunction->next->vars;
+		destvar=GetVariablePointer(parameters->varname);
+
+		while(var != NULL) {
+
+			if(strcmpi(var->varname,tokens[count]) == 0) {
+				if(currentfunction->next->vars->udt = NULL) {
+					SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
+					return(-1);
+				}
+
+				parameters->udt=calloc(1,sizeof(UserDefinedType));		/* allocate destination */
+				if(parameters->udt == NULL) {
+					SetLastError(NO_MEM);
+					return(-1);
+				}
+
+				if(CopyUDT(var->udt,destvar->udt) == -1) return(-1);
+
+				break;
+			}
+
+			var=var->next;
+		 }
+
+		
 	}
-	else							/* built-in type */
+	else
 	{
+		returnvalue=SubstituteVariables(start + 2,end,tokens,evaltokens);			/* substitute variables */
+		if(returnvalue == -1) return(-1);
+
+		for(endparam=count + 1;endparam < returnvalue - 1;endparam++) {
+			if(strcmp(evaltokens[endparam],",") == 0) break;		/* at end of parameter */
+		}
+
+		if(parameters->type_int == VAR_STRING) {
+			paramval.s=malloc(strlen(evaltokens[count]));
+			if(paramval.s == NULL) {
+				SetLastError(NO_MEM);
+				return(-1);
+			}
+
+			StripQuotesFromString(evaltokens[count],paramval.s);
+		}	
+		else if(parameters->type_int == VAR_INTEGER) {
+			paramval.i=EvaluateExpression(evaltokens,count,endparam);
+		}
+		else if(parameters->type_int == VAR_SINGLE) {
+			paramval.f=EvaluateExpression(evaltokens,count,endparam);
+		}
+		else if(parameters->type_int == VAR_LONG) {
+			paramval.l=EvaluateExpression(evaltokens,count,endparam);
+		}
+		else if(parameters->type_int == VAR_BOOLEAN) {
+			if(EvaluateExpression(evaltokens,count,endparam) > 1) {		/* Invalid value */
+				SetLastError(TYPE_ERROR);
+				PopFunctionCallInformation();
+				return(-1);
+			}
+
+			paramval.b=EvaluateExpression(evaltokens,count,endparam);
+		}
+		else if(parameters->type_int == VAR_ANY) {
+			paramval.a=(int) EvaluateExpression(evaltokens,count,endparam);
+		}
+
 		if(CreateVariable(parameters->varname,BuiltInVariableTypes[parameters->type_int],1,1) == -1) {
 			ReturnFromFunction();			/* set script's function return value */
 			return(-1);
 		}
+
+		/* Set parameter value */
+		if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
+
+		/* set parameters->IsConstant after calling UpdateVariable() to make sure it will only be updated only once */
+
+		var=GetVariablePointer(parameters->varname);		/* Get pointer to variable entry */
+		if(var == NULL) return(-1);
+
+		if(parameters->FunctionParameterIsConstant == TRUE) var->IsConstant=parameters->FunctionParameterIsConstant;
 	}
-
-	/* Set parameter value */
-
-	if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
-
-	/* set parameters->IsConstant after calling UpdateVariable() to make sure it will only be updated only once */
-
-	var=GetVariablePointer(parameters->varname);		/* Get pointer to variable entry */
-	if(var == NULL) return(-1);
-
-	if(parameters->FunctionParameterIsConstant == TRUE) var->IsConstant=parameters->FunctionParameterIsConstant;
 
 	NumberOfArguments++;
 
@@ -1555,7 +1575,7 @@ for(count=0;count < returnvalue - 1;count++) {
 
 	var=GetVariablePointer(parameters->varname);
 	if(var == NULL) {
-		SetLastError(NO_MEM);
+		SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
 		return(-1);
 	}
 
@@ -1563,15 +1583,18 @@ for(count=0;count < returnvalue - 1;count++) {
 
 	parameters=parameters->next;
 	if(parameters == NULL) break;
+
+	count=endparam;
 }
 
 /* check if number of arguments matches number of parameters */
 /*    Starts from 0 to allow for functions without parameters, but  + 1 to prevent off-by-one errors */
 
-if( ((NumberOfArguments + 1) < next->funcargcount) || ((returnvalue/2) > NumberOfArguments)) {
-	SetLastError(INVALID_ARGUMENT_COUNT);
-	return(-1);
-}
+
+//if( ((NumberOfArguments) < next->funcargcount) || ((returnvalue/2) > NumberOfArguments)) {
+//	SetLastError(INVALID_ARGUMENT_COUNT);
+//	return(-1);
+//}
 
 /* call function */
 
@@ -1804,20 +1827,15 @@ for(count=start;count < end;count++) {
 
 		count  += skiptokens;
 
+		if(split.x == 0) split.x=1;		/* can't be zero */
+		if(split.y == 0) split.y=1;		/* can't be zero */
+
 		tokentype=SUBST_VAR;
 		arraysize=(GetVariableXSize(split.name)*GetVariableYSize(split.name));
 
 		/* check if subscript or slice offset is out of bounds */
 
 		type=GetVariableType(split.name); 	/* Get variable type */
-
-		if(type == VAR_UDT) {
-			type=GetFieldTypeFromUserDefinedType(split.name,split.fieldname);		/* get field type if udt */
-			if(type == -1) {
-				SetLastError(TYPE_FIELD_DOES_NOT_EXIST);
-				return(-1);
-			}
-		}
 
 		if(type == VAR_STRING) {
 			if(split.arraytype == ARRAY_SLICE) {		/* part of string */
@@ -1877,6 +1895,14 @@ for(count=start;count < end;count++) {
 		}
 		else
 		{
+			if(type == VAR_UDT) {
+				type=GetFieldTypeFromUserDefinedType(split.name,split.fieldname);		/* get field type if udt */
+				if(type == -1) {
+					SetLastError(TYPE_FIELD_DOES_NOT_EXIST);
+					return(-1);
+				}
+			}
+
 			if(GetVariableValue(split.name,split.fieldname,split.x,split.y,&val,split.fieldx,split.fieldy) == -1) return(-1);
 
 			if(type == VAR_NUMBER) {
@@ -2196,7 +2222,6 @@ UserDefinedType *GetUDT(char *name) {
 int AddUserDefinedType(UserDefinedType *newudt) {
 UserDefinedType *next;
 UserDefinedType *last;
-UserDefinedTypeField *fieldptr;
 
 if(udt == NULL) {			/* first entry */
 	udt=calloc(1,sizeof(UserDefinedType));		/* add link to the end */
@@ -2244,7 +2269,7 @@ return(0);
 /*
  *  Copy user-defined type entry
  * 
- *  In: source	User-defined type entry to copy
+ *  In: source	User-defined type entry to copy from
  *	dest	User-defined type entry to copy to
  *
  *  Returns: 0 on success, -1 on failure
@@ -2272,44 +2297,9 @@ while(sourcenext != NULL) {
 	destnext->ysize=sourcenext->ysize;
 	destnext->type=sourcenext->type;
 
-	if(sourcenext->type == VAR_NUMBER) {		/* double precision */			
-		destnext->fieldval=calloc(1,(sourcenext->xsize*sizeof(double))*(sourcenext->ysize*sizeof(double)));
-		if(destnext->fieldval == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
-		}
+	if(sourcenext->type == VAR_STRING) {	/* string */			
 
-		memcpy(destnext->fieldval,sourcenext->fieldval,(sourcenext->xsize*sizeof(double))*(sourcenext->ysize*sizeof(double)));
-	}
-	else if(sourcenext->type == VAR_SINGLE) {		/* single precision */			
-		destnext->fieldval=calloc(1,(sourcenext->xsize*sizeof(float))*(sourcenext->ysize*sizeof(float)));
-		if(destnext->fieldval == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
-		}
-
-		memcpy(destnext->fieldval,sourcenext->fieldval,(sourcenext->xsize*sizeof(float))*(sourcenext->ysize*sizeof(float)));
-	}
-	if(sourcenext->type == VAR_INTEGER) {		/* integer */
-	destnext->fieldval=calloc(1,(sourcenext->xsize*sizeof(int))*(sourcenext->ysize*sizeof(int)));
-		if(destnext->fieldval == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
-		}
-
-		memcpy(destnext->fieldval,sourcenext->fieldval,(sourcenext->xsize*sizeof(int))*(sourcenext->ysize*sizeof(int)));
-	}
-	if(sourcenext->type == VAR_LONG) {		/* long */
-	destnext->fieldval=calloc(1,(sourcenext->xsize*sizeof(long long))*(sourcenext->ysize*sizeof(long long)));
-		if(destnext->fieldval == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
-		}
-
-		memcpy(destnext->fieldval,sourcenext->fieldval,(sourcenext->xsize*sizeof(long long))*(sourcenext->ysize*sizeof(long long)));
-	}
-	else if(sourcenext->type == VAR_STRING) {	/* string */			
-		destnext->fieldval=calloc(1,((sourcenext->xsize*MAX_SIZE)*(sourcenext->ysize*MAX_SIZE)*sizeof(char *)));
+		destnext->fieldval=calloc(1,sizeof(varval)*(sourcenext->xsize*sourcenext->ysize));
 		if(destnext->fieldval == NULL) {
 			SetLastError(NO_MEM);
 			return(-1);
@@ -2317,26 +2307,39 @@ while(sourcenext != NULL) {
 
 	/* copy strings in array */
 
-		for(count=0;count<(sourcenext->xsize*sourcenext->ysize);count++) {
-	 		if(sourcenext->fieldval->s[count] == NULL) {
-				sourcenext->fieldval[count].s=calloc(1,strlen(destnext->fieldval[count].s));
-				if(sourcenext->fieldval[count].s == NULL) {
+		for(count=0;count < (sourcenext->xsize*sourcenext->ysize);count++) {
+			if(sourcenext->fieldval[count].s != NULL) {
+				destnext->fieldval[count].s=calloc(1,strlen(sourcenext->fieldval[count].s));
+				if(destnext->fieldval[count].s == NULL) {
 					SetLastError(NO_MEM);
 					return(-1);
 				}
-
-				strncpy(destnext->fieldval[count].s,sourcenext->fieldval->s[count],MAX_SIZE);
+	
+				strncpy(destnext->fieldval[count].s,sourcenext->fieldval[count].s,MAX_SIZE);
 			}
 		}
-	 }
+	}
+	else
+	{
 
-	 destnext->next=calloc(1,sizeof(UserDefinedTypeField));
-	 if(dest->next == NULL) {
+		destnext->fieldval=calloc(1,sizeof(varval)*sourcenext->xsize*sourcenext->ysize);
+		if(destnext->fieldval == NULL) {
+			SetLastError(NO_MEM);
+			return(-1);
+		}
+
+		memcpy(destnext->fieldval,sourcenext->fieldval,sizeof(varval)*sourcenext->xsize*sourcenext->ysize);
+	}
+
+	destnext->next=calloc(1,sizeof(UserDefinedTypeField));
+	if(destnext->next == NULL) {
 		SetLastError(NO_MEM);
 		return(-1);
 	 }
 
-	}
+	sourcenext=sourcenext->next;
+	destnext=destnext->next;
+}
 
 SetLastError(0);
 return(0);
@@ -2395,12 +2398,10 @@ if(next == NULL) {
 udtfield=next->udt->field;
 
 while(udtfield != NULL) {
-
 	if(strcmp(udtfield->fieldname,fieldname) == 0) {	/* found field */				
 		val->type=udtfield->type;
 		if(udtfield->type == VAR_NUMBER) {
-		        val->d=udtfield->fieldval[(next->ysize*fieldy) + (next->xsize*fieldx)].d;
-
+		        val->d=udtfield->fieldval[(fieldx*fieldy)].d;
 		        SetLastError(0);
 			return(0);
 		 }
@@ -2417,28 +2418,30 @@ while(udtfield != NULL) {
 			return(0);
 		 }
 		 else if(udtfield->type == VAR_INTEGER) {
-		        val->i=udtfield->fieldval[(next->ysize*fieldy) + (next->xsize*fieldx)].i;
+		        val->i=udtfield->fieldval[fieldx*fieldy].i;
 			SetLastError(0);
 		 }
 		 else if(udtfield->type == VAR_SINGLE) {
-		        val->f=udtfield->fieldval[(next->ysize*fieldy) + (next->xsize*fieldx)].f;
+		        val->f=udtfield->fieldval[(fieldx*fieldy)].f;
 		        SetLastError(0);
 			return(0);
 		 }
  		else if(udtfield->type == VAR_BOOLEAN) {
-		        val->b=udtfield->fieldval[(next->ysize*fieldy) + (next->xsize*fieldx)].b;
+		        val->b=udtfield->fieldval[(fieldx*fieldy)].b;
 		        SetLastError(0);
 			return(0);
 		}
 		else if(udtfield->type == VAR_ANY) {
-		        val->a=udtfield->fieldval[(next->ysize*fieldy) + (next->xsize*fieldx)].a;
+		        val->a=udtfield->fieldval[(fieldx*fieldy)].a;
 		        SetLastError(0);
 			return(0);
 		}
 		else {
 		        SetLastError(0);
 			return(0);
-		}	
+		}
+
+		break;	
 	 }
 
 	udtfield=udtfield->next;

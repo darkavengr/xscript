@@ -48,15 +48,6 @@ else if(returnvalue == -1) {		/* child process */
 return(0);
 }
 
-// params[0]=exit value
-
-void xlib_exit(int paramcount,vars_t *params,libraryreturnvalue *returnval) {
-exit(params[0].val->i);
-if(returnval->val.i == -1) returnval->systemerrornumber=-errno;
-
-return;
-}
-
 // params[0]=number of seconds to sleep
 
 void xlib_sleep(int paramcount,vars_t *params,libraryreturnvalue *returnval) {
@@ -102,6 +93,16 @@ return;
 
 void xlib_getenv(int paramcount,vars_t *params,libraryreturnvalue *returnval) {
 returnval->val.s=getenv(params[0].val->s);
+
+if(returnval->val.s == NULL) returnval->systemerrornumber=-errno;
+return;
+}
+
+// params[0]=enviroment variable name
+// params[1]=value
+
+void xlib_setenv(int paramcount,vars_t *params,libraryreturnvalue *returnval) {
+returnval->val.i=setenv(params[0].val->s,params[1].val->s);
 
 if(returnval->val.s == NULL) returnval->systemerrornumber=-errno;
 return;
