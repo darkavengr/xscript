@@ -221,7 +221,6 @@ if(count != -1) {				/* is built-in variable type */
 	}
 
 	currentfunction->vars_end->type_int=count;
-
 }
 else
 {
@@ -477,7 +476,6 @@ if(IsGlobalConstant(name)) {		/* check if constant exists */
 next=GetVariablePointer(name);		/* get variable entry */
 if(next == NULL) {
 	PrintError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
-	return(-1);
 }
 
 if( (x > next->xsize) || (y > next->ysize) || (x < 0) || (y < 0)) {		/* outside array */
@@ -710,6 +708,8 @@ next=GetVariablePointer(name);		/* get variable entry */
 if(next == NULL) {
 	if(IsGlobalConstant(name)) {		/* is global constant */
 		if(GetGlobalConstantValue(name,val) == -1) return(-1);
+
+		return(0);
 	}
 
 	SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
@@ -1271,6 +1271,7 @@ while(count < end) {
 
 count++;		/* point to AS type */
 
+
 funcs_end->funcargcount=NumberOfParameters;
 
 if(GetInteractiveModeFlag()) funcs_end->WasDeclaredInInteractiveMode=TRUE;	/* function was declared in interactive mode */
@@ -1295,7 +1296,7 @@ while(BuiltInVariableTypes[typecount] != NULL) {
 }
 
 if(BuiltInVariableTypes[typecount] == NULL) {
-	udtptr=GetUDT(tokens[count + 2]);
+	udtptr=GetUDT(tokens[count + 1]);
 	if(udtptr == NULL) {
 		if(strcmpi(funcs_end->name,"main") != 0) PopFunctionCallInformation();
 
@@ -1410,6 +1411,7 @@ vars_t *initialparameters=NULL;
 vars_t *var;
 vars_t *destvar;
 int endparam;
+int argcount=0;
 
 retval.has_returned_value=FALSE;			/* clear has returned value flag */
 
@@ -1457,13 +1459,13 @@ parameters=next->parameters;
 
 /* add variables from parameters */
 
-for(count=2;count < end;count++) {
-	if(parameters->type_int == VAR_UDT) {			/* user defined type */
-		if(CreateVariable(parameters->varname,parameters->udt_type,1,1) == -1) {
-			ReturnFromFunction();			/* set script's function return value */
-			return(-1);
-		}
+count=3;
+argcount=next->funcargcount;
 
+while(argcount > 0) {
+	if(parameters->type_int == VAR_UDT) {			/* user defined type */
+		if(CreateVariable(parameters->varname,parameters->udt_type,1,1) == -1) return(-1);
+	
 		/* copy UDT from template */
 
 		var=currentfunction->next->vars;
@@ -1495,12 +1497,13 @@ for(count=2;count < end;count++) {
 	}
 	else
 	{
-		returnvalue=SubstituteVariables(start + 2,end,tokens,evaltokens);			/* substitute variables */
+		returnvalue=SubstituteVariables(count,end,tokens,evaltokens);			/* substitute variables */
 		if(returnvalue == -1) return(-1);
 
-		for(endparam=count + 1;endparam < returnvalue - 1;endparam++) {
-			if(strcmp(evaltokens[endparam],",") == 0) break;		/* at end of parameter */
+		for(endparam=count + 1;endparam < returnvalue;endparam++) {
+			if(strcmp(tokens[endparam],",") == 0) break;		/* at end of parameter */
 		}
+
 
 		if(parameters->type_int == VAR_STRING) {
 			paramval.s=malloc(strlen(evaltokens[count]));
@@ -1512,13 +1515,13 @@ for(count=2;count < end;count++) {
 			StripQuotesFromString(evaltokens[count],paramval.s);
 		}	
 		else if(parameters->type_int == VAR_INTEGER) {
-			paramval.i=EvaluateExpression(evaltokens,count,endparam);
+			paramval.i=EvaluateExpression(evaltokens,0,returnvalue);
 		}
 		else if(parameters->type_int == VAR_SINGLE) {
-			paramval.f=EvaluateExpression(evaltokens,count,endparam);
+			paramval.f=EvaluateExpression(evaltokens,0,returnvalue);
 		}
 		else if(parameters->type_int == VAR_LONG) {
-			paramval.l=EvaluateExpression(evaltokens,count,endparam);
+			paramval.l=EvaluateExpression(evaltokens,0,returnvalue);
 		}
 		else if(parameters->type_int == VAR_BOOLEAN) {
 			if(EvaluateExpression(evaltokens,count,endparam) > 1) {		/* Invalid value */
@@ -1527,10 +1530,10 @@ for(count=2;count < end;count++) {
 				return(-1);
 			}
 
-			paramval.b=EvaluateExpression(evaltokens,count,endparam);
+			paramval.b=EvaluateExpression(evaltokens,0,returnvalue);
 		}
 		else if(parameters->type_int == VAR_ANY) {
-			paramval.a=(int) EvaluateExpression(evaltokens,count,endparam);
+			paramval.a=(int) EvaluateExpression(evaltokens,0,returnvalue);
 		}
 
 		if(CreateVariable(parameters->varname,BuiltInVariableTypes[parameters->type_int],1,1) == -1) {
@@ -1539,7 +1542,7 @@ for(count=2;count < end;count++) {
 		}
 
 		/* Set parameter value */
-		if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
+		if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,0,0) == -1) return(-1);
 
 		/* set parameters->IsConstant after calling UpdateVariable() to make sure it will only be updated only once */
 
@@ -1547,6 +1550,8 @@ for(count=2;count < end;count++) {
 		if(var == NULL) return(-1);
 
 		if(parameters->FunctionParameterIsConstant == TRUE) var->IsConstant=parameters->FunctionParameterIsConstant;
+
+		count=endparam;
 	}
 
 	NumberOfArguments++;
@@ -1584,7 +1589,7 @@ for(count=2;count < end;count++) {
 	parameters=parameters->next;
 	if(parameters == NULL) break;
 
-	count=endparam;
+	argcount--;
 }
 
 /* check if number of arguments matches number of parameters */
@@ -1596,8 +1601,8 @@ for(count=2;count < end;count++) {
 //	return(-1);
 //}
 
-/* call function */
 
+/* call function */
 linenumber=next->linenumber;
 
 while((char) *GetCurrentBufferPosition() != 0) {	
@@ -1827,9 +1832,6 @@ for(count=start;count < end;count++) {
 
 		count  += skiptokens;
 
-		if(split.x == 0) split.x=1;		/* can't be zero */
-		if(split.y == 0) split.y=1;		/* can't be zero */
-
 		tokentype=SUBST_VAR;
 		arraysize=(GetVariableXSize(split.name)*GetVariableYSize(split.name));
 
@@ -1895,7 +1897,7 @@ for(count=start;count < end;count++) {
 		}
 		else
 		{
-			if(type == VAR_UDT) {
+			if((type == VAR_UDT) && (strlen(split.fieldname) > 0)) {
 				type=GetFieldTypeFromUserDefinedType(split.name,split.fieldname);		/* get field type if udt */
 				if(type == -1) {
 					SetLastError(TYPE_FIELD_DOES_NOT_EXIST);
@@ -1904,7 +1906,7 @@ for(count=start;count < end;count++) {
 			}
 
 			if(GetVariableValue(split.name,split.fieldname,split.x,split.y,&val,split.fieldx,split.fieldy) == -1) return(-1);
-
+			
 			if(type == VAR_NUMBER) {
 			    sprintf(temp[outcount++],"%.6g",val.d);
 			}

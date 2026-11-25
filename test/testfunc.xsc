@@ -1,8 +1,8 @@
-function testfunction(x as integer,y as integer,z as integer) as double
-print "Test"
+function testfunction(x as integer) as double
+return x + 1
 endfunction
 
-testfunction(123,456,666)
+print testfunction(123)
 
 
 

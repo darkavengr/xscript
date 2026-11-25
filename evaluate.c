@@ -750,3 +750,14 @@ for(count=start;count<end;count++) {
 	
 return(TRUE);
 }
+
+int IsExpression(char *tokens[][MAX_SIZE],int start,int end) {
+int count;
+char *ValidExpressionCharacters="+-*/<>=&|!%";
+
+for(count=start;count<end;count++) {
+	if(strpbrk(tokens[count],ValidExpressionCharacters) != NULL) return(TRUE);
+}
+
+return(FALSE);
+}

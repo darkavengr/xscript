@@ -249,12 +249,6 @@ memset(tokens,0,MAX_SIZE*MAX_SIZE);
 
 tc=TokenizeLine(lbuf,tokens,TokenCharacters);			/* tokenize line */
 
-//printf("****************\n");
-
-//for(count=0;count < tc;count++) {
-//	printf("line token[%d]=%s\n",count,tokens[count]);
-//}
-
 /* remove comments */
 
 for(count=0;count < tc;count++) {
@@ -293,6 +287,7 @@ if(IsStatement(tokens[0])) {
 for(count=1;count < tc;count++) {
 
 	if((strcmp(tokens[count],"=") == 0) && (IsValid == FALSE)) {
+
  		if(ParseVariableName(tokens,0,count,&split) == -1) return(-1);		/* split variable */  	
 
 		if(IsValidVariableOrKeyword(split.name) == FALSE) {	/* Variable name is invalid */
@@ -388,25 +383,31 @@ for(count=1;count < tc;count++) {
 			}
 	 	}
 		else if(vartype == VAR_ANY) {
-			if((tc-(count+1)) > 1) {	/* can't assign expressions to ANY type */
+			val.a=(unsigned int) atoi(tokens[count+1]);
+	 	}
+	 	else if(vartype == VAR_UDT) {			/* user-defined type */	 
+			if(IsExpression(tokens,count+1,tc) == TRUE) {		/* udt by itself can't be in an expression */
 				SetLastError(TYPE_ERROR);
 				return(-1);
 			}
 
-			val.a=(unsigned int) atoi(tokens[count+1]);
-	 	}
-	 	else if(vartype == VAR_UDT) {			/* user-defined type */	 
 			if(ParseVariableName(tokens,count+1,tc,&assignsplit) == -1) return(-1);		/* split variable */
 
  			varptr=GetVariablePointer(split.name);		/* point to variable entry */
 			assignvarptr=GetVariablePointer(assignsplit.name);
 
-			if((varptr == NULL) || (assignvarptr == NULL)) {
+			if(varptr == NULL) {
 				SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
 				return(-1);
 			}
-			   
-			CopyUDT(assignvarptr->udt,assignvarptr->udt);		/* copy UDT */
+
+			if(IsFunction(assignsplit.name)) {		/* function returning UDT */
+				CopyUDT(&retval.udt,varptr->udt);
+			}
+			else
+			{
+				CopyUDT(varptr->udt,assignvarptr->udt);		/* copy UDT */
+			}
 
 			SetLastError(0);
 			return(0);
@@ -1128,6 +1129,7 @@ int count;
 int vartype;
 int substreturnvalue=0;
 char *outtokens[MAX_SIZE][MAX_SIZE];
+vars_t *varptr;
 
 ClearFunctionFlags(FUNCTION_STATEMENT);
 
@@ -1178,41 +1180,49 @@ if(GetFunctionReturnType() == VAR_STRING) {		/* returning string */
 }
 else
 {
-	substreturnvalue=SubstituteVariables(1,tc,tokens,outtokens);
+	if(GetFunctionReturnType() != VAR_UDT) {
+		substreturnvalue=SubstituteVariables(1,tc,tokens,outtokens);
 
-	if(IsValidExpression(outtokens,0,substreturnvalue) == FALSE) {   /* invalid expression */
-		retval.has_returned_value=FALSE;	/* clear has returned value flag */
+		if(IsValidExpression(outtokens,0,substreturnvalue) == FALSE) {   /* invalid expression */
+			retval.has_returned_value=FALSE;	/* clear has returned value flag */
 
-		SetLastError(INVALID_EXPRESSION);
-		return(-1);	
-	}
+			SetLastError(INVALID_EXPRESSION);
+			return(-1);	
+		}
 
-	if(substreturnvalue == -1) {
-		retval.has_returned_value=FALSE;	/* clear has returned value flag */
-		return(-1);
-	}
-
-	if(GetFunctionReturnType() == VAR_INTEGER) {		/* returning integer */
-		retval.val.i=EvaluateExpression(outtokens,0,substreturnvalue+1);
-	}
-	else if(GetFunctionReturnType() == VAR_NUMBER) {		/* returning double */	 	
-		retval.val.d=EvaluateExpression(outtokens,0,substreturnvalue);
-
-	}
-	else if(GetFunctionReturnType() == VAR_SINGLE) {		/* returning single */
-		retval.val.f=EvaluateExpression(outtokens,0,substreturnvalue);	
-	}
-	else if(GetFunctionReturnType() == VAR_BOOLEAN) {		/* returning boolean */
-		retval.val.b=EvaluateExpression(outtokens,0,substreturnvalue);	
-	}
-	else if(GetFunctionReturnType() == VAR_ANY) {		/* returning top type */
-		if(tc > 1) {	/* can't assign expressions to ANY type */
-			SetLastError(TYPE_ERROR);
+		if(substreturnvalue == -1) {
+			retval.has_returned_value=FALSE;	/* clear has returned value flag */
 			return(-1);
 		}
 
-		retval.val.a=(unsigned int) atoi(tokens[count+1]);
+		if(GetFunctionReturnType() == VAR_INTEGER) {		/* returning integer */
+			retval.val.i=EvaluateExpression(outtokens,0,substreturnvalue+1);
+		}
+		else if(GetFunctionReturnType() == VAR_NUMBER) {		/* returning double */	 	
+			retval.val.d=EvaluateExpression(outtokens,0,substreturnvalue);
+		}
+		else if(GetFunctionReturnType() == VAR_SINGLE) {		/* returning single */
+			retval.val.f=EvaluateExpression(outtokens,0,substreturnvalue);	
+		}
+		else if(GetFunctionReturnType() == VAR_BOOLEAN) {		/* returning boolean */
+			retval.val.b=EvaluateExpression(outtokens,0,substreturnvalue);	
+		}
+		else if(GetFunctionReturnType() == VAR_ANY) {		/* returning top type */
+			if(tc > 1) {	/* can't assign expressions to ANY type */
+				SetLastError(TYPE_ERROR);
+				return(-1);
+			}
+
+			retval.val.a=(unsigned int) atoi(tokens[count+1]);
+		}
 	}
+	else
+	{
+		varptr=GetVariablePointer(tokens[1]);
+
+		CopyUDT(varptr->udt,&retval.udt);
+	}
+
 }
 
 SetLastError(0);

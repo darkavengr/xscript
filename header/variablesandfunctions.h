@@ -113,7 +113,7 @@
 
 	typedef struct {
 		varval val;
-		UserDefinedType *udt;
+		UserDefinedType udt;
 		bool has_returned_value;
 	} functionreturnvalue;
 
