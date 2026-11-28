@@ -25,6 +25,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
+#include <stdbool.h>
 
 #include "size.h"
 #include "module.h"
@@ -69,6 +70,8 @@ char *tokens[MAX_SIZE][MAX_SIZE];
 int NumberOfDeclareTokens;
 int whichreturntype;
 
+functioncallstack=NULL;
+
 /* Add main function to list of functions */
 
 NumberOfDeclareTokens=0;
@@ -79,7 +82,10 @@ strncpy(tokens[2],")",MAX_SIZE);
 strncpy(tokens[3],"as",MAX_SIZE);
 strncpy(tokens[4],"integer",MAX_SIZE);
 
-if(DeclareFunction(tokens,5) == -1) return(-1);			/* declare main function */
+if(DeclareFunction(tokens,5) == -1) {
+	PrintError(GetLastError());
+	return(-1);			/* declare main function */
+}
 
 /* push main function onto call stack */
 strncpy(newfunc.name,"main",MAX_SIZE);
@@ -509,6 +515,8 @@ else if(next->type_int == VAR_STRING) {	/* string */
 }
 else if(next->type_int == VAR_INTEGER) {	/* integer */
 	next->val[x*y].i=val->i;
+
+	if(strcmp(next->varname,"numbers") == 0) printf("%s [%lX] next->val[%d].i=%d\n",next->varname,next,x*y,next->val[x*y].i);
 	return(0);
 }
 else if(next->type_int == VAR_SINGLE) {	/* single */
@@ -745,6 +753,8 @@ else if(next->type_int == VAR_STRING) {
 	return(0);
 }
 else if(next->type_int == VAR_INTEGER) {
+	if(strcmp(next->varname,"numbers") == 0) printf("GET %s [%lX] next->val[%d].i=%d\n",next->varname,next,x*y,next->val[x*y].i);
+
 	val->i=next->val[x*y].i;
 
 	SetLastError(0);
@@ -849,6 +859,8 @@ split->y=0;
 split->fieldx=0;
 split->fieldy=0;
 
+split->HasSubscript=FALSE;
+
 for(fieldstart=end;fieldstart > start;fieldstart--) {		/* find field start, if any */
 	if(strcmp(tokens[fieldstart],".") == 0) {
 		fieldstart++;
@@ -858,14 +870,16 @@ for(fieldstart=end;fieldstart > start;fieldstart--) {		/* find field start, if a
 }
 
 if((strcmp(tokens[start + 1],"(") == 0) || (strcmp(tokens[start + 1],"[") == 0)) {
+	split->HasSubscript=TRUE;
+
 	subscriptstart=start;
 
 	if(strcmp(tokens[start + 1],"(") == 0) split->arraytype=ARRAY_SUBSCRIPT;
 	if(strcmp(tokens[start + 1],"[") == 0) split->arraytype=ARRAY_SLICE;
 	
-	for(subscriptend=end;subscriptend > start + 1;subscriptend--) {
+	for(subscriptend=start+1;subscriptend < end;subscriptend++) {
 		if((strcmp(tokens[subscriptend],")") == 0) || (strcmp(tokens[subscriptend],"]") == 0)) {
-			tokencount += (subscriptend - start)+1;
+			tokencount += (subscriptend - start);
 			break;
 		}
 	}
@@ -885,6 +899,7 @@ if((strcmp(tokens[start + 1],"(") == 0) || (strcmp(tokens[start + 1],"[") == 0))
 				varend=count;
 				while(*tokens[varend] != ParseEndChar) {
 					if(varend == end) {
+						printf("ERROR 1\n");
 						SetLastError(SYNTAX_ERROR);
 						return(-1);
 					}
@@ -911,9 +926,9 @@ if((strcmp(tokens[start + 1],"(") == 0) || (strcmp(tokens[start + 1],"[") == 0))
 		return(-1);
 	}
 	else if(commacount == 0) {
-		if(IsValidExpression(tokens,subscriptstart + 2,subscriptend) == FALSE) return(-1);	/* invalid expression */
+//		if(IsValidExpression(tokens,subscriptstart + 1,subscriptend) == FALSE) return(-1);	/* invalid expression */
 
-		evaltc=SubstituteVariables(subscriptstart + 2,subscriptend,tokens,evaltokens); /* arrays start from 0 */
+		evaltc=SubstituteVariables(subscriptstart + 1,subscriptend,tokens,evaltokens); /* arrays start from 0 */
 
 		split->x=EvaluateExpression(evaltokens,0,evaltc);
 	 	split->y=1;
@@ -921,7 +936,7 @@ if((strcmp(tokens[start + 1],"(") == 0) || (strcmp(tokens[start + 1],"[") == 0))
 	else
 	{
 		/* invalid expression */
-		if((IsValidExpression(tokens,subscriptstart + 1,count-1) == FALSE) || (IsValidExpression(tokens,count + 1,subscriptend-1) == FALSE)) {
+		if((IsValidExpression(tokens,subscriptstart + 2,count-1) == FALSE) || (IsValidExpression(tokens,count + 1,subscriptend-1) == FALSE)) {
 			SetLastError(INVALID_EXPRESSION);
 			return(-1);
 		}
@@ -981,7 +996,7 @@ if(fieldstart != start) {					/* if there is a field name and possible subscript
    }
 }
 
-return(tokencount);
+return(++tokencount);
 }
 
 /*
@@ -1131,7 +1146,6 @@ vars_t *varptr;
 vars_t *paramsptr;
 vars_t *paramslast;
 int typecount=0;
-char *vartype[MAX_SIZE];
 UserDefinedType *udtptr;
 UserDefinedTypeField *udtfieldptr;
 int NumberOfParameters=0;
@@ -1139,6 +1153,9 @@ int vartoken;
 bool ParameterIsConstant=FALSE;
 int paramtype;
 FUNCTIONCALLSTACK newfunc;
+varsplit split;
+int LastVarToken;
+int SplitTokenCount;
 
 if((currentfunction != NULL) && ((currentfunction->stat & FUNCTION_STATEMENT) == FUNCTION_STATEMENT)) {
 	SetLastError(NESTED_FUNCTION);
@@ -1197,32 +1214,47 @@ else
 	funcs_end->linenumber=currentfunction->currentlinenumber;
 }
 
-/* skip ( and go to end */
-
 count=2;
 
-while(count < end) {
+printf("**************\n");
+
+/* get parameters */
+while(count < end - 2) {
 	ParameterIsConstant=FALSE;
+
+	printf("count=%d %d\n",count,end);
+	printf("next=%s\n",tokens[count]);
 
 	if(strcmpi(tokens[count],")") == 0) break;		/* function declaration without parameters */
 
-	if(strcmpi(tokens[count + 1], "AS") != 0) {		/* type */
+	SplitTokenCount=ParseVariableName(tokens,count,end,&split);
+
+	printf("SplitTokenCount=%d\n",SplitTokenCount);
+	printf("split.name=%s\n",split.name);
+	printf("as[%d]=%s\n",SplitTokenCount+count,tokens[SplitTokenCount+count]);
+	printf("param type[%d]=%s\n",SplitTokenCount+count+1,tokens[SplitTokenCount+count+1]);
+
+	if(strcmpi(tokens[SplitTokenCount+count], "AS") != 0) {		/* type */
+		printf("EEEEEEEEEEEEEEEEEEEVIL\n");
+
 		SetLastError(SYNTAX_ERROR);
 		return(-1);
 	}
+	else
+	{
+		LastVarToken=SplitTokenCount+count+1;
+	}
 
-	vartoken=count;
-
-	if(strcmpi(tokens[count + 2], "CONSTANT") == 0) {		/* constant variable declaration */
+	if(strcmpi(tokens[SplitTokenCount+count + 1], "CONSTANT") == 0) {		/* constant variable declaration */
 		ParameterIsConstant=TRUE;
-		count++;		/* skip constant keyword */
+		SplitTokenCount++;
 	}
 
 	/* check variable type */
 
-	paramtype=IsBuiltInVariableType(tokens[count + 2]);
+	paramtype=IsBuiltInVariableType(tokens[SplitTokenCount+count+1]);
 	if(paramtype == -1) {		/* not built-in type */
-		udtptr=GetUDT(tokens[count + 2]);
+		udtptr=GetUDT(tokens[SplitTokenCount+count+1]);
 		if(udtptr == NULL) {	/* not user-defined type */
 			SetLastError(INVALID_VARIABLE_TYPE);
 			return(-1);
@@ -1250,26 +1282,22 @@ while(count < end) {
 	else
 	{
 		funcs_end->parameters_end->type_int=VAR_UDT;
-		strncpy(funcs_end->parameters_end->udt_type,tokens[count + 2],MAX_SIZE);	/* user-defined type */
+		strncpy(funcs_end->parameters_end->udt_type,tokens[SplitTokenCount+count+1],MAX_SIZE);	/* user-defined type */
 	}
 
-	strncpy(funcs_end->parameters_end->varname,tokens[vartoken],MAX_SIZE);
+	strncpy(funcs_end->parameters_end->varname,split.name,MAX_SIZE);
 
-	funcs_end->parameters_end->xsize=0;
-	funcs_end->parameters_end->ysize=0;
+	if(split.x == 0) split.x=1;		/* can't be zero */
+	if(split.y == 0) split.y=1;		/* can't be zero */
+
+	funcs_end->parameters_end->xsize=split.x;
+	funcs_end->parameters_end->ysize=split.y;
 	funcs_end->parameters_end->val=NULL;
 	funcs_end->parameters_end->FunctionParameterIsConstant=ParameterIsConstant;	/* parameter is constant */
 	NumberOfParameters++;
 
-	if(strcmp(tokens[count + 3],")") == 0) {
-		count += 3;
-		break;
-	}
-
-	count  += 4;		/* skip "AS" and type */
+	count  += (SplitTokenCount+3);	/* skip "AS", comma, type and ) */
 }
-
-count++;		/* point to AS type */
 
 
 funcs_end->funcargcount=NumberOfParameters;
@@ -1277,6 +1305,11 @@ funcs_end->funcargcount=NumberOfParameters;
 if(GetInteractiveModeFlag()) funcs_end->WasDeclaredInInteractiveMode=TRUE;	/* function was declared in interactive mode */
 
 /* get function return type */
+
+if(strcmp(tokens[count],")") == 0) count++;
+
+//printf("return as=%s\n",tokens[count]);
+//printf("return typexxx=%s\n",tokens[count+1]);
 
 if(strcmpi(tokens[count], "AS") != 0) {
 	SetLastError(SYNTAX_ERROR);
@@ -1290,16 +1323,14 @@ if(strcmpi(tokens[count + 1], "CONSTANT") == 0) count++;		/* skip CONSTANT keywo
 typecount=0;	
 
 while(BuiltInVariableTypes[typecount] != NULL) {
-	if(strcmpi(BuiltInVariableTypes[typecount],tokens[count + 1]) == 0) break;
+	if(strcmpi(BuiltInVariableTypes[typecount],tokens[count+1]) == 0) break;
 
 	typecount++;
 }
 
-if(BuiltInVariableTypes[typecount] == NULL) {
-	udtptr=GetUDT(tokens[count + 1]);
+if(BuiltInVariableTypes[count] == NULL) {
+	udtptr=GetUDT(tokens[count]);
 	if(udtptr == NULL) {
-		if(strcmpi(funcs_end->name,"main") != 0) PopFunctionCallInformation();
-
 		SetLastError(TYPE_DOES_NOT_EXIST);
 		return(-1);
 	}
@@ -1313,7 +1344,7 @@ else
 	funcs_end->type_int=typecount;		/* copy function type */
 }
 
-if((strcmp(tokens[0],"main") == 0) || GetInteractiveModeFlag()) {		/* special case for main() or interactive mode */
+if((strcmpi(tokens[0],"main") == 0) || GetInteractiveModeFlag()) {		/* special case for main() or interactive mode */
 	SetLastError(0);
 	return(0);
 }
@@ -1354,7 +1385,6 @@ do {
 		SetLastError(0);  
 		return(0);
 	}
-
 }  while(*GetCurrentBufferPosition() != 0); 			/* until end */
 
 SetLastError(FUNCTION_NO_ENDFUNCTION);
@@ -1395,23 +1425,22 @@ return(-1);
 int CallFunction(char *tokens[MAX_SIZE][MAX_SIZE],int start,int end) {
 functions *next;
 int count=0;
-int tc;
 char *argbuf[MAX_SIZE][MAX_SIZE];
 char *buf[MAX_SIZE];
 varsplit split;
-int varstc;
 FUNCTIONCALLSTACK newfunc;
 int returnvalue;
 char *evaltokens[MAX_SIZE][MAX_SIZE];
 int linenumber;
-int NumberOfArguments=0;
 varval paramval;
 vars_t *parameters=NULL;
-vars_t *initialparameters=NULL;
 vars_t *var;
 vars_t *destvar;
 int endparam;
 int argcount=0;
+int udtcount;
+UserDefinedType *sourceudt;
+UserDefinedType *destudt;
 
 retval.has_returned_value=FALSE;			/* clear has returned value flag */
 
@@ -1459,12 +1488,18 @@ parameters=next->parameters;
 
 /* add variables from parameters */
 
-count=3;
+count=2;
 argcount=next->funcargcount;
 
 while(argcount > 0) {
+	printf("arg[%d]=%s\n",count,tokens[count]);
+
+	for(endparam=count + 1;endparam < end;endparam++) {
+		if(strcmp(tokens[endparam],",") == 0) break;		/* at end of parameter */
+	}
+
 	if(parameters->type_int == VAR_UDT) {			/* user defined type */
-		if(CreateVariable(parameters->varname,parameters->udt_type,1,1) == -1) return(-1);
+		if(CreateVariable(parameters->varname,parameters->udt_type,parameters->xsize,parameters->ysize) == -1) return(-1);
 	
 		/* copy UDT from template */
 
@@ -1479,117 +1514,120 @@ while(argcount > 0) {
 					return(-1);
 				}
 
-				parameters->udt=calloc(1,sizeof(UserDefinedType));		/* allocate destination */
-				if(parameters->udt == NULL) {
+				destvar->udt=calloc(1,sizeof(UserDefinedType)*(parameters->xsize*parameters->ysize));		/* allocate destination */
+				if(destvar->udt == NULL) {
 					SetLastError(NO_MEM);
 					return(-1);
 				}
 
-				if(CopyUDT(var->udt,destvar->udt) == -1) return(-1);
+				printf("callfunc xy=%d %d\n",parameters->xsize,parameters->ysize);
+
+				/* copy UDTs */
+
+				sourceudt=var->udt;
+				destudt=destvar->udt;
+
+				for(udtcount=0;udtcount < (parameters->xsize*parameters->ysize);udtcount++) {
+					if(CopyUDT(sourceudt,destudt) == -1) return(-1);
+
+					sourceudt++;
+					destudt++;
+				}
 
 				break;
 			}
 
 			var=var->next;
-		 }
-
-		
+		 }		
 	}
 	else
 	{
-		returnvalue=SubstituteVariables(count,end,tokens,evaltokens);			/* substitute variables */
-		if(returnvalue == -1) return(-1);
-
-		for(endparam=count + 1;endparam < returnvalue;endparam++) {
-			if(strcmp(tokens[endparam],",") == 0) break;		/* at end of parameter */
-		}
-
-
-		if(parameters->type_int == VAR_STRING) {
-			paramval.s=malloc(strlen(evaltokens[count]));
-			if(paramval.s == NULL) {
-				SetLastError(NO_MEM);
-				return(-1);
-			}
-
-			StripQuotesFromString(evaltokens[count],paramval.s);
-		}	
-		else if(parameters->type_int == VAR_INTEGER) {
-			paramval.i=EvaluateExpression(evaltokens,0,returnvalue);
-		}
-		else if(parameters->type_int == VAR_SINGLE) {
-			paramval.f=EvaluateExpression(evaltokens,0,returnvalue);
-		}
-		else if(parameters->type_int == VAR_LONG) {
-			paramval.l=EvaluateExpression(evaltokens,0,returnvalue);
-		}
-		else if(parameters->type_int == VAR_BOOLEAN) {
-			if(EvaluateExpression(evaltokens,count,endparam) > 1) {		/* Invalid value */
-				SetLastError(TYPE_ERROR);
-				PopFunctionCallInformation();
-				return(-1);
-			}
-
-			paramval.b=EvaluateExpression(evaltokens,0,returnvalue);
-		}
-		else if(parameters->type_int == VAR_ANY) {
-			paramval.a=(int) EvaluateExpression(evaltokens,0,returnvalue);
-		}
-
-		if(CreateVariable(parameters->varname,BuiltInVariableTypes[parameters->type_int],1,1) == -1) {
+		if(CreateVariable(parameters->varname,BuiltInVariableTypes[parameters->type_int],parameters->xsize,parameters->ysize) == -1) {
 			ReturnFromFunction();			/* set script's function return value */
 			return(-1);
 		}
 
-		/* Set parameter value */
-		if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,0,0) == -1) return(-1);
+		if(parameters->xsize*parameters->ysize > 1) {		/* is an array of built-in variable type */
+			var=currentfunction->next->vars;
+			destvar=GetVariablePointer(parameters->varname);
 
-		/* set parameters->IsConstant after calling UpdateVariable() to make sure it will only be updated only once */
+			while(var != NULL) {
 
-		var=GetVariablePointer(parameters->varname);		/* Get pointer to variable entry */
-		if(var == NULL) return(-1);
+				printf("array name=%s %s\n",var->varname,tokens[count]);
 
-		if(parameters->FunctionParameterIsConstant == TRUE) var->IsConstant=parameters->FunctionParameterIsConstant;
+				if(strcmpi(var->varname,tokens[count]) == 0) {
+					/* allocate and copy variable value */
 
-		count=endparam;
-	}
+					destvar->val=calloc(1,sizeof(varval)*var->xsize*var->ysize);
+					if(destvar->val == NULL) {
+						SetLastError(NO_MEM);
+						return(-1);
+					}
 
-	NumberOfArguments++;
+					memcpy(destvar->val,var->val,sizeof(varval)*var->xsize*var->ysize);
 
-	/* add initial parameters displayed by stack trace */
-	
-	if(currentfunction->initialparameters == NULL) {
-		currentfunction->initialparameters=calloc(1,sizeof(struct vartype));
-		if(currentfunction->initialparameters == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
+					break;
+				}
+
+				var=var->next;
+			}
 		}
+		else
+		{
+			/* Is a variable. Substitute and evaluate */
 
-		initialparameters=currentfunction->initialparameters;
-	}
-	else
-	{
-		initialparameters->next=calloc(1,sizeof(struct vartype));
-		if(initialparameters->next == NULL) {
-			SetLastError(NO_MEM);
-			return(-1);
+			returnvalue=SubstituteVariables(count,endparam,tokens,evaltokens);			/* substitute variables */
+			if(returnvalue == -1) return(-1);
+
+			if(parameters->type_int == VAR_STRING) {
+				paramval.s=malloc(strlen(evaltokens[count]));
+				if(paramval.s == NULL) {
+					SetLastError(NO_MEM);
+					return(-1);
+				}
+
+				StripQuotesFromString(evaltokens[count],paramval.s);
+			}	
+			else if(parameters->type_int == VAR_INTEGER) {
+				paramval.i=EvaluateExpression(evaltokens,0,returnvalue);
+			}
+			else if(parameters->type_int == VAR_SINGLE) {
+				paramval.f=EvaluateExpression(evaltokens,0,returnvalue);
+			}
+			else if(parameters->type_int == VAR_LONG) {
+				paramval.l=EvaluateExpression(evaltokens,0,returnvalue);
+			}
+			else if(parameters->type_int == VAR_BOOLEAN) {
+				if(EvaluateExpression(evaltokens,count,endparam) > 1) {		/* Invalid value */
+					SetLastError(TYPE_ERROR);
+					PopFunctionCallInformation();
+					return(-1);
+				}
+
+				paramval.b=EvaluateExpression(evaltokens,0,returnvalue);
+			}
+			else if(parameters->type_int == VAR_ANY) {
+				paramval.a=(int) EvaluateExpression(evaltokens,0,returnvalue);
+			}
+
+			/* Set parameter value */
+			if(UpdateVariable(parameters->varname,NULL,&paramval,split.x,split.y,0,0) == -1) return(-1);
+
+			/* set parameters->IsConstant after calling UpdateVariable() to make sure it will only be updated only once */
+
+			var=GetVariablePointer(parameters->varname);		/* Get pointer to variable entry */
+			if(var == NULL) return(-1);
+
+			if(parameters->FunctionParameterIsConstant == TRUE) var->IsConstant=parameters->FunctionParameterIsConstant;
 		}
-
-		initialparameters=initialparameters->next;
 	}
-
-	var=GetVariablePointer(parameters->varname);
-	if(var == NULL) {
-		SetLastError(VARIABLE_OR_FUNCTION_DOES_NOT_EXIST);
-		return(-1);
-	}
-
-	memcpy(initialparameters,var,sizeof(struct vartype));
 
 	parameters=parameters->next;
 	if(parameters == NULL) break;
 
 	argcount--;
+
+	count=endparam+1;
 }
 
 /* check if number of arguments matches number of parameters */
@@ -1608,7 +1646,7 @@ linenumber=next->linenumber;
 while((char) *GetCurrentBufferPosition() != 0) {	
 	SetCurrentBufferPosition(ReadLineFromBuffer(GetCurrentBufferPosition(),buf,LINE_SIZE));		/* read line from buffer */
 
-	tc=TokenizeLine(buf,argbuf,TokenCharacters);			/* tokenize line */
+	TokenizeLine(buf,argbuf,TokenCharacters);			/* tokenize line */
 
 	if(strcmpi(argbuf[0],"ENDFUNCTION") == 0) break;
 

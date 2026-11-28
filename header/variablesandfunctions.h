@@ -72,6 +72,7 @@
 		char *fieldname[MAX_SIZE];
 		int fieldx;
 		int fieldy;
+		bool HasSubscript;
 	} varsplit;
 
 	typedef struct {

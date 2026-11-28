@@ -105,6 +105,7 @@ if(errornumber == 0) return;
 
 if(GetIsFileLoadedFlag() == TRUE) {
 	printf("Error %d: %s\n",errornumber,errs[errornumber]);
+
 	PrintBackTrace();
 }
 else
@@ -132,7 +133,7 @@ return;
 void SetLastError(int errornumber) {
 varval errval;
 
-if(errornumber == 32) asm("int $3");
+if(errornumber == SYNTAX_ERROR) asm("int $3");
 
 last_error=errornumber;
 errval.i=errornumber;				/* update error number */

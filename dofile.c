@@ -154,7 +154,6 @@ if(filename != NULL) {
 }
 
 InitializeMainFunction(filename,args);	/* initialize main function */
-
 SetIsRunningFlag();
 SwitchToFileBuffer();			/* switch to file buffer */
 
@@ -300,9 +299,6 @@ for(count=1;count < tc;count++) {
 			return(-1);
 		}
 
-		if(split.x == 0) split.x=1;		/* can't be zero */
-		if(split.y == 0) split.y=1;		/* can't be zero */
-
 		returnvalue=SubstituteVariables(count+1,tc,tokens,outtokens);
  		if(returnvalue == -1) return(-1);
 
@@ -427,6 +423,7 @@ for(count=1;count < tc;count++) {
 			return(0);
 		 }
 
+		printf("split xy=%d %d\n",split.x,split.y);
 		if(UpdateVariable(split.name,split.fieldname,&val,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
 
 		SetLastError(0);
@@ -967,7 +964,7 @@ if(IsValidExpression(tokens,StartOfFirstExpression,StartOfSecondExpression-1) ==
 	return(-1);
 }
 
-if(IsValidExpression(tokens,StartOfSecondExpression,StartOfStepExpression) == FALSE) {
+if(IsValidExpression(tokens,StartOfSecondExpression,StartOfStepExpression-1) == FALSE) {
 	SetLastError(INVALID_EXPRESSION);
 	return(-1);
 }
@@ -1626,31 +1623,31 @@ bool IsConstant=FALSE;
 vars_t *varptr;
 int vartype;
 char *vartypeptr;
+int LastToken;
 
-for(count=1;count < tc;count++) {
-
-	if(strcmpi(tokens[count+1],"AS") == 0) {		/* found "AS" */
-		if(ParseVariableName(tokens,1,count,&split) == -1) return(-1);	/* parse variable name */
-
-		if(strcmpi(tokens[count+2],"CONSTANT") == 0) {	/* constant variable */
-			count++;
-			IsConstant=TRUE;
-		}
-	
-		if(IsBuiltInVariableType(tokens[count+2]) == -1) {		/* not built-in type */
-			if(GetUDT(tokens[count+2]) == NULL) {	/* not user-defined type */
-				SetLastError(INVALID_VARIABLE_TYPE);
-				return(-1);
-			}
-		}
-
-		break;
-	}
+for(count=0;count < tc;count++) {
+	if(strcmpi(tokens[count],"AS") == 0) break;		/* found "AS" */
 }
 
-if(count == tc) {				/* no "AS" found */
+if(count == tc) {
 	SetLastError(SYNTAX_ERROR);
 	return(-1);
+}
+
+LastToken=ParseVariableName(tokens,1,count,&split);
+if(LastToken == -1) return(-1);
+
+printf("LastToken=%d\n",LastToken);
+
+if(strcmpi(tokens[LastToken+2],"CONSTANT") == 0) {	/* constant variable */
+	IsConstant=TRUE;
+}
+
+if(IsBuiltInVariableType(tokens[count+1]) == -1) {		/* not built-in type */
+	if(GetUDT(tokens[count+1]) == NULL) {	/* not user-defined type */
+		SetLastError(INVALID_VARIABLE_TYPE);
+		return(-1);
+	}
 }
 
 /* get x and y size for CreateVariable() */
@@ -1691,8 +1688,7 @@ for(assigncount=1;assigncount < tc;assigncount++) {
 	}
 }
 
-
-if(CreateVariable(split.name,tokens[count+2],xsize,ysize) == -1) return(-1);
+if(CreateVariable(split.name,tokens[count+1],xsize,ysize) == -1) return(-1);
 
 if(HaveValue == TRUE) {		/* set value */
 	switch(GetVariableType(split.name)) {

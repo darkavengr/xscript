@@ -1,3 +1,12 @@
+#  0         1  2     3 4 5 6   7      8       9       10   11   12 13 14
+# PrintArray ( nums   ( 4 ) as integer , NumberOfItems as integer ) as double
+
+function PrintArray(nums(4)as integer,NumberOfItems as integer) as double
+for count=0 to NumberOfItems - 1
+	print nums(count)
+next
+endfunction
+	
 declare numbers(4) as integer
 
 numbers(0)=7
@@ -5,11 +14,5 @@ numbers(1)=9
 numbers(2)=11
 numbers(3)=13
 
-count=0
-
-for count=0 to 3
-	print numbers(count)
-next
-
-
+PrintArray(numbers,4)
 
