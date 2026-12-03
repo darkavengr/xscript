@@ -78,6 +78,7 @@ statement statements[] = {
 	     { "FALSE",NULL,&bad_keyword_as_statement,FALSE},\
 	     { "IN",NULL,&bad_keyword_as_statement,FALSE},\
 	     { "CONSTANT",NULL,&bad_keyword_as_statement,FALSE},\
+	     { "BYVAL",NULL,&bad_keyword_as_statement,FALSE},\
 	     { "QUIT",NULL,&quit_command,FALSE},\
 	     { "VARIABLES",NULL,&variables_command,FALSE},\
 	     { "CONTINUE",NULL,&continue_command,FALSE},\

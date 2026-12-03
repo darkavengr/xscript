@@ -132,8 +132,12 @@ return;
  */
 void SetLastError(int errornumber) {
 varval errval;
+varval errorline;
+varval errorfunc;
+varval errorfile;
 
-if(errornumber == SYNTAX_ERROR) asm("int $3");
+//printf("errornumber=%d\n",errornumber);
+//if(errornumber == 28) asm("int $3");
 
 last_error=errornumber;
 errval.i=errornumber;				/* update error number */
@@ -143,18 +147,23 @@ UpdateVariable("ERR","",&errval,0,0,0,0);
 errval.i=GetCurrentFunctionLine();		/* update error line */
 UpdateVariable("ERRL","",&errval,0,0,0,0);
 
-errval.s=malloc(MAX_SIZE);
-if(errval.s == NULL) return;
+errorfunc.s=malloc(MAX_SIZE);
+if(errorfunc.s == NULL) return;
 
 /* update error function */
-if(GetCurrentFunctionName() != NULL) strncpy(errval.s,GetCurrentFunctionName(),MAX_SIZE);
-UpdateVariable("ERRFUNC","",&errval,0,0,0,0);
+if(GetCurrentFunctionName() != NULL) strncpy(errorfunc.s,GetCurrentFunctionName(),MAX_SIZE);
+UpdateVariable("ERRFUNC","",&errorfunc,0,0,0,0);
 
 /* update error file */
-GetCurrentFile(errval.s);
-UpdateVariable("ERRFILE","",&errval,0,0,0,0);
 
-free(errval.s);
+errorfile.s=malloc(MAX_SIZE);
+if(errorfile.s == NULL) return;
+
+GetCurrentFile(errorfile.s);
+UpdateVariable("ERRFILE","",&errorfile,0,0,0,0);
+
+free(errorfunc.s);
+free(errorfile.s);
 }
 
 int GetLastError(void) {

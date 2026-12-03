@@ -36,6 +36,7 @@
      <keyword>AS</keyword>
      <keyword>BACKTRACE</keyword>
      <keyword>BOOLEAN</keyword>
+     <keyword>BYVAL</keyword>
      <keyword>CATCH</keyword>
      <keyword>CBREAK</keyword>
      <keyword>CONTINUE</keyword>

@@ -17,23 +17,19 @@
 #define SUBST_VAR	1
 #define SUBST_FUNCTION	2
 
-#define MAX_INCLUDE 10
-
-#define MAX_NEST_COUNT 256
 #define DEFAULT_TYPE_INT VAR_NUMBER
 
 #ifndef VARIABLESANDFUNCTIONS_H
 	#define VARIABLESANDFUNCTIONS_H
 
-	typedef struct {
-		double d;
+	typedef union varval {
 		char *s;
+		bool b;
+		void *a;
+		double d;
 		int i;
 		float f;
 		long int l;
-		bool b;
-		void *a;
-		int type;
 	} varval;
 
 	typedef struct {
@@ -61,6 +57,7 @@
 		int type_int;
 		bool IsConstant;
 		bool FunctionParameterIsConstant;
+		bool PassParameterByValue;
 		struct vartype *next;
 	} vars_t;
 
@@ -103,7 +100,6 @@
 		SAVEINFORMATION *saveinformation_top;
 		vars_t *vars;
 		vars_t *vars_end;
-		vars_t *initialparameters;
 		int stat;	
 		char *returntype[MAX_SIZE];
 		int type_int;
@@ -115,6 +111,7 @@
 	typedef struct {
 		varval val;
 		UserDefinedType udt;
+		int type;
 		bool has_returned_value;
 	} functionreturnvalue;
 
@@ -135,6 +132,7 @@
 	typedef struct {
 		char *name[MAX_SIZE];
 		varval val;
+		int type;
 		struct GLOBALCONST *next;
 	} GLOBALCONST;
 
@@ -198,7 +196,7 @@ UserDefinedTypeField *GetUDTFieldPointer(UserDefinedType *udt,char *fieldname,in
 bool IsGlobalConstant(char *name);
 int GetGlobalConstantValue(char *name,varval *val);
 int GetGlobalConstantValueType(char *name);
-int DefineGlobalConstant(char *name,varval *val);
+int DefineGlobalConstant(char *name,varval *val,int type);
 int FindFirstGlobalConstant(GLOBALCONST *gconst);
 int FindNextGlobalConstant(GLOBALCONST *gconst);
 

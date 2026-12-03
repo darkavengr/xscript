@@ -1,8 +1,9 @@
-function testfunction(x as integer) as double
-return x + 1
+function testfunction(z as integer) as double
+return z
 endfunction
 
-print testfunction(123)
+a=2
+print testfunction(a)
 
 
 

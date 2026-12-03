@@ -122,10 +122,9 @@ if(argc >= 3) {
 
 /* VERSION */
 
-version.type=VAR_NUMBER;		/* set type */
 version.d=(double) XSCRIPT_VERSION_MAJOR + ((double) XSCRIPT_VERSION_MINOR/100) + ((double) XSCRIPT_VERSION_REVISION/1000);
 
-if(DefineGlobalConstant("VERSION",&version) == -1) {		/* define global constant version */
+if(DefineGlobalConstant("VERSION",&version,VAR_NUMBER) == -1) {		/* define global constant version */
 	PrintError(GetLastError());
 	exit(GetLastError());
 }

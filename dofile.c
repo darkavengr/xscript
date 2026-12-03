@@ -276,6 +276,7 @@ if(IsStatement(tokens[0])) {
 
 	IsValid=TRUE;
 }
+
 /*
  *
  * assignment
@@ -286,7 +287,6 @@ if(IsStatement(tokens[0])) {
 for(count=1;count < tc;count++) {
 
 	if((strcmp(tokens[count],"=") == 0) && (IsValid == FALSE)) {
-
  		if(ParseVariableName(tokens,0,count,&split) == -1) return(-1);		/* split variable */  	
 
 		if(IsValidVariableOrKeyword(split.name) == FALSE) {	/* Variable name is invalid */
@@ -315,13 +315,13 @@ for(count=1;count < tc;count++) {
 		}
 
 		if( ((char) *tokens[count + 1] == '"') || (GetVariableType(tokens[count + 1]) == VAR_STRING)) {			/* string */  
+			if(GetVariableType(split.name) == -1) {
+				if(CreateVariable(split.name,"STRING",1,1) == -1) return(-1); /* create new string variable */ 
+			}
+
 			if(GetVariableType(split.name) != VAR_STRING) {
 				SetLastError(TYPE_ERROR);
 				return(-1);
-			}
-
-			if(GetVariableType(split.name) == -1) {
-				if(CreateVariable(split.name,"STRING",1,1) == -1) return(-1); /* create new string variable */ 
 			}
 
 		  	if(ConatecateStrings(0,returnvalue,outtokens,&val) == -1) {	/* join all the strings on the line */
@@ -335,6 +335,8 @@ for(count=1;count < tc;count++) {
 		  	if(UpdateVariable(split.name,split.fieldname,&val,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
 
 			if(val.s != NULL) free(val.s);
+
+			IsValid=TRUE;
 
 		  	SetLastError(0);
 			return(0);
@@ -353,6 +355,16 @@ for(count=1;count < tc;count++) {
 		}
 
 		exprone=EvaluateExpression(outtokens,0,returnvalue);
+
+		if(strlen(split.fieldname) == 0) {	/* UDT field */
+			vartype=GetVariableType(split.name);
+		}
+		else
+		{
+			vartype=GetFieldTypeFromUserDefinedType(split.name,split.fieldname);
+		}
+
+		memset(&val,0,sizeof(varval));		/* clear before using */
 
 		if(vartype == VAR_NUMBER) {
 	 		val.d=exprone;
@@ -409,6 +421,8 @@ for(count=1;count < tc;count++) {
 			return(0);
  		}
 		else if(vartype == -1) {		/* new variable */
+			memset(&val,0,sizeof(varval));		/* clear before using */
+
 		 	val.d=exprone;
 
 			if((split.x > 1) || (split.y) > 1) {		/* can't create array by assignment */
@@ -423,7 +437,6 @@ for(count=1;count < tc;count++) {
 			return(0);
 		 }
 
-		printf("split xy=%d %d\n",split.x,split.y);
 		if(UpdateVariable(split.name,split.fieldname,&val,split.x,split.y,split.fieldx,split.fieldy) == -1) return(-1);
 
 		SetLastError(0);
@@ -434,11 +447,13 @@ for(count=1;count < tc;count++) {
 
 /* call user function */
 
-if((CheckFunctionExists(tokens[0]) != -1) && (IsValid == FALSE)) {
-	if(CallFunction(tokens,0,tc) == -1) return(-1);
+if(IsValid == FALSE) {
+	if((CheckFunctionExists(tokens[0]) != -1) && (IsValid == FALSE)) {
+		if(CallFunction(tokens,0,tc) == -1) return(-1);
 
-	IsValid=TRUE;
-} 
+		IsValid=TRUE;
+	}
+}
 
 if(IsValid == FALSE) {
 	SetLastError(INVALID_STATEMENT);
@@ -534,8 +549,7 @@ for(count=1;count < tc;count++) {
 		returnvalue=SubstituteVariables(count,endtoken,tokens,printtokens);	
 		if(returnvalue == -1) return(-1);		/* error occurred */
 
-		returnvalue=ConatecateStrings(0,returnvalue,printtokens,&val);
-		if(returnvalue == -1) {
+		if(ConatecateStrings(0,returnvalue,printtokens,&val) == -1) {
 			if(val.s != NULL) free(val.s);
 			return(-1);		/* join all the strings in the token */
 		}
@@ -547,7 +561,7 @@ for(count=1;count < tc;count++) {
 
 		if(val.s != NULL) free(val.s);
 
-		count += ParseVariableName(tokens,count,endtoken,&split);	/* split variable name */
+		count += returnvalue+1;
 	}
 	else
 	{
@@ -559,7 +573,6 @@ for(count=1;count < tc;count++) {
 		if(returnvalue == -1) return(-1);
 
 		if(returnvalue > 0) {
-			retval.val.type=0;
 			retval.val.d=EvaluateExpression(printtokens,0,returnvalue);
 
 			/* if it's a condition print True or False */
@@ -572,7 +585,6 @@ for(count=1;count < tc;count++) {
 				   (strcmp(tokens[exprpos],">") == 0) ||
 				   (strcmp(tokens[exprpos],"<") == 0)) {
 
-					retval.val.type=0;
 		     			retval.val.i=EvaluateCondition(tokens,count,endtoken);
 	
 		     			printf("%s ",truefalse[retval.val.i]);
@@ -1158,7 +1170,7 @@ for(count=1;count < tc;count++) {
 	}
 }
 
-retval.val.type=GetFunctionReturnType();		/* get return type */
+retval.type=GetFunctionReturnType();		/* get return type */
 
 retval.has_returned_value=TRUE;				/* set has returned value flag */
 
@@ -1180,16 +1192,16 @@ else
 	if(GetFunctionReturnType() != VAR_UDT) {
 		substreturnvalue=SubstituteVariables(1,tc,tokens,outtokens);
 
+		if(substreturnvalue == -1) {
+			retval.has_returned_value=FALSE;	/* clear has returned value flag */
+			return(-1);
+		}
+
 		if(IsValidExpression(outtokens,0,substreturnvalue) == FALSE) {   /* invalid expression */
 			retval.has_returned_value=FALSE;	/* clear has returned value flag */
 
 			SetLastError(INVALID_EXPRESSION);
 			return(-1);	
-		}
-
-		if(substreturnvalue == -1) {
-			retval.has_returned_value=FALSE;	/* clear has returned value flag */
-			return(-1);
 		}
 
 		if(GetFunctionReturnType() == VAR_INTEGER) {		/* returning integer */
@@ -1754,19 +1766,15 @@ if(IsGlobalConstant(tokens[1])) {		/* already defined */
 }
 
 if(IsString(tokens[2])) {
-	val.type=VAR_STRING;
-
 	ConatecateStrings(2,tc,tokens,&val);
-}
-else
-{
-	val.type=DEFAULT_TYPE_INT;
 
-	SubstituteVariables(2,tc,tokens,substtokens);
-	val.d=EvaluateExpression(substtokens,0,tc);
+	return(DefineGlobalConstant(tokens[1],&val,VAR_STRING));
 }
 
-return(DefineGlobalConstant(tokens[1],&val));
+SubstituteVariables(2,tc,tokens,substtokens);
+val.d=EvaluateExpression(substtokens,0,tc);
+
+return(DefineGlobalConstant(tokens[1],&val,VAR_NUMBER));
 }
 
 /*
@@ -1888,6 +1896,8 @@ do {
 
 		fieldptr=fieldptr->next;
 	}
+
+	printf("field=%s\n",split.name);
 
 	strncpy(fieldptr->fieldname,split.name,MAX_SIZE);		/* copy name */
 	

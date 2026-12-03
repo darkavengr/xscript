@@ -1,3 +1,7 @@
-globals
-variables
+declare x as integer
+declare y as double
+
+x=2
+y=x
+print y
 

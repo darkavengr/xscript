@@ -10,8 +10,8 @@ type Employee
 	dob as string
 endtype
 
-#declare someone(3) as Employee
+declare someone as Employee
 
-#someone(2).id=666
-#print someone(2).id
+someone.id=666
+print someone.id
 
