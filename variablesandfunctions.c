@@ -1500,6 +1500,11 @@ while(argcount > 0) {
 	}
 
 	if(parameters->type_int == VAR_UDT) {			/* user defined type */
+		if(IsExpression(tokens,count,endparam)) {	/* can't use UDT variables by themselves in expressions */
+			SetLastError(TYPE_ERROR);
+			return(-1);
+		}
+
 		if(parameters->PassParameterByValue == TRUE) {		/* pass by value */
 			if(CreateVariable(parameters->varname,parameters->udt_type,parameters->xsize,parameters->ysize) == -1) return(-1);
 		}
@@ -1990,7 +1995,12 @@ for(count=start;count < end;count++) {
 		}
 		else
 		{
-			if((type == VAR_UDT) && (strlen(split.fieldname) > 0)) {
+			if(type == VAR_UDT) {
+				if(strlen(split.fieldname) == 0) { /* can't use UDT by itself */
+					SetLastError(TYPE_ERROR);
+					return(-1);
+				}
+
 				type=GetFieldTypeFromUserDefinedType(split.name,split.fieldname);		/* get field type if udt */
 				if(type == -1) {
 					SetLastError(TYPE_FIELD_DOES_NOT_EXIST);
